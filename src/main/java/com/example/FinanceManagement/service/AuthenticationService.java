@@ -1,0 +1,60 @@
+package com.example.FinanceManagement.service;
+
+import com.example.FinanceManagement.DTO.AuthenticationRequest;
+import com.example.FinanceManagement.DTO.AuthenticationResponse;
+import com.example.FinanceManagement.DTO.RegisterRequest;
+import com.example.FinanceManagement.DTO.RegisterResponse;
+import com.example.FinanceManagement.enumerate.Role;
+import com.example.FinanceManagement.exception.ResourceNotFoundException;
+import com.example.FinanceManagement.model.User;
+import com.example.FinanceManagement.repository.UserRepository;
+import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AuthenticationService {
+    private final AuthenticationManager authenticationManager;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final RefreshTokenService refreshTokenService;
+    private final JwtService jwtService;
+
+    //Hàm đăng nhập rồi trả về token
+    @Transactional
+    public AuthenticationResponse authentication(AuthenticationRequest request){
+        authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+
+        var user = userRepository.findByEmail(request.getEmail()).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        var jwt = jwtService.generateToken(user);
+        var refreshToken = refreshTokenService.rotateRefreshToken(user);
+        return AuthenticationResponse.builder()
+                .token(jwt)
+                .redirectURL("/api/v1/home")
+                .refreshToken(refreshToken.getToken())
+                .build();
+    }
+
+    public RegisterResponse register(RegisterRequest registerRequest) {
+        var user = User.builder()
+                .firstName(registerRequest.getFirstName())
+                .lastName(registerRequest.getLastName())
+                .email(registerRequest.getEmail())
+                .password(passwordEncoder.encode(registerRequest.getPassword()))
+                .role(Role.USER)
+                .build();
+        userRepository.save(user);
+        return RegisterResponse.builder()
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .password(user.getPassword())
+                .build();
+    }
+}
